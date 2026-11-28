@@ -29,12 +29,16 @@ export async function CreateCategory(form: CreateCategorySchemaType) {
     const parsed = CreateCategorySchema.safeParse(form);
     if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check the form");
     const user = await requireUser();
-    const {name, icon, type, group} = parsed.data;
+    const {name, icon, type, group, kind} = parsed.data;
     const taken = await nameTaken(user.id, name, type);
     if (taken) throw new Error(taken);
     const last = await prisma.category.aggregate({_max: {sortOrder: true}});
     return prisma.category.create({
-        data: {userId: user.id, name, icon, type, group, isUniversal: false, sortOrder: (last._max.sortOrder ?? 0) + 1},
+        data: {
+            userId: user.id, name, icon, type, group, isUniversal: false, sortOrder: (last._max.sortOrder ?? 0) + 1,
+            // New spending categories are extras until you say otherwise
+            kind: type === "expense" ? kind ?? "extra" : null,
+        },
     });
 }
 
@@ -42,16 +46,20 @@ export async function UpdateCategory(form: UpdateCategorySchemaType): Promise<Ac
     const parsed = UpdateCategorySchema.safeParse(form);
     if (!parsed.success) return {ok: false, error: parsed.error.issues[0]?.message ?? "Check the form"};
     const user = await requireUser();
-    const {id, name, icon, group, hidden} = parsed.data;
+    const {id, name, icon, group, hidden, kind} = parsed.data;
     const category = await editable(user.id, id);
     if (!category) return {ok: false, error: "This category can't be changed"};
     const taken = await nameTaken(user.id, name, category.type, id);
     if (taken) return {ok: false, error: taken};
-    await prisma.category.update({where: {id}, data: {name, icon, group, hidden}});
+    await prisma.category.update({
+        where: {id},
+        data: {name, icon, group, hidden, ...(category.type === "expense" && kind ? {kind} : {})},
+    });
     return {ok: true, data: null};
 }
 
-// Everything in one category moves to another, and the first one goes away
+// Everything in one category moves to another, and the first one goes away. A built-in
+// category is hidden instead of deleted, or the next deploy's seed would bring it back empty.
 export async function MergeCategory(form: { fromId: string, intoId: string }): Promise<ActionResult<{ moved: number }>> {
     const parsed = MergeCategorySchema.safeParse(form);
     if (!parsed.success || form.fromId === form.intoId) return {ok: false, error: "Pick another category"};
@@ -65,7 +73,8 @@ export async function MergeCategory(form: { fromId: string, intoId: string }): P
         const transactions = await tx.transaction.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
         await tx.transactionLine.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
         await tx.rule.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
-        await tx.category.delete({where: {id: from.id}});
+        if (from.key) await tx.category.update({where: {id: from.id}, data: {hidden: true}});
+        else await tx.category.delete({where: {id: from.id}});
         return transactions.count;
     });
     return {ok: true, data: {moved}};

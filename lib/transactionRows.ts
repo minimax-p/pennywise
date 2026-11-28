@@ -6,16 +6,17 @@ import {merchantName} from "@/lib/merchant";
 // The fields every transaction list (Transactions, Home, account pages, Sort) shows
 
 export const transactionRowInclude = {
-    category: {select: {name: true, icon: true, type: true}},
+    category: {select: {name: true, icon: true, type: true, kind: true}},
     plaidItem: {select: {institutionName: true}},
     account: {select: {name: true}},
     toAccount: {select: {name: true}},
     person: {select: {id: true, name: true}},
+    paidBy: {select: {id: true, name: true}},
     lines: {
         orderBy: {position: "asc"},
         select: {
             amount: true,
-            category: {select: {name: true, icon: true, type: true}},
+            category: {select: {name: true, icon: true, type: true, kind: true}},
             person: {select: {id: true, name: true}},
         },
     },
@@ -54,6 +55,11 @@ export function toTransactionRow(transaction: TransactionWithRelations, formatte
         person: transaction.person,
         // A split's parts: your shares by category, other people's shares
         lines: transaction.lines,
+        // Need, keeper or extra when it isn't its category's kind, or mixed with a needs part
+        spendKind: transaction.kind,
+        needsAmount: transaction.needsAmount,
+        // Someone else paid for it, and you owe them
+        paidBy: transaction.paidBy,
     };
 }
 

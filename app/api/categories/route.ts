@@ -30,5 +30,15 @@ export async function GET(request: Request){
         orderBy: [{sortOrder: 'asc'}, {name: 'asc'}],
     });
 
-    return Response.json(categories)
+    // How many of your transactions each is used by (split parts included), so a change shows
+    // what it touches before you save it
+    const [transactions, lines] = await Promise.all([
+        prisma.transaction.groupBy({by: ["categoryId"], where: {userId: user.id}, _count: {_all: true}}),
+        prisma.transactionLine.groupBy({by: ["categoryId"], where: {transaction: {userId: user.id}, categoryId: {not: null}}, _count: {_all: true}}),
+    ]);
+    const used = new Map<string, number>();
+    for (const row of [...transactions, ...lines]) {
+        if (row.categoryId) used.set(row.categoryId, (used.get(row.categoryId) ?? 0) + row._count._all);
+    }
+    return Response.json(categories.map((c) => ({...c, used: used.get(c.id) ?? 0})));
 }

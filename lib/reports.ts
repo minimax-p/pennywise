@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import {roundMoney} from "@/lib/ledger";
 import {classify} from "@/lib/classify";
+import {emptyKinds, kindParts, KindTotals, SpendKind} from "@/lib/kinds";
 
 // Spending and income, computed straight from transactions. See lib/classify.ts for what
 // counts as what.
@@ -101,3 +102,44 @@ export async function getHistoryYears(userId: string) {
     if (!first || !last) return [new Date().getFullYear()];
     return Array.from({length: last - first + 1}, (_, i) => first + i);
 }
+
+export type KindCategoryTotal = { categoryId: string, name: string, icon: string, kind: SpendKind | "unsorted", amount: number };
+export type KindMonth = { year: number, month: number } & KindTotals;
+
+// Spending by need, keeper and extra for a period: the totals, each kind's categories largest
+// first, and each month's totals
+export async function getKindReport(userId: string, from: Date, to: Date) {
+    const category = {select: {id: true, name: true, icon: true, type: true, kind: true}} as const;
+    const transactions = await prisma.transaction.findMany({
+        where: {userId, date: {gte: from, lte: to}, type: {in: ["income", "expense"]}},
+        select: {date: true, type: true, amount: true, kind: true, needsAmount: true, category, lines: {select: {amount: true, category}}},
+    });
+    const totals = emptyKinds();
+    const categories = new Map<string, KindCategoryTotal>();
+    const months = new Map<string, KindMonth>();
+    for (const t of transactions) {
+        const monthKey = `${t.date.getUTCFullYear()}-${t.date.getUTCMonth()}`;
+        const month = months.get(monthKey) ?? {year: t.date.getUTCFullYear(), month: t.date.getUTCMonth(), ...emptyKinds()};
+        months.set(monthKey, month);
+        for (const part of kindParts(t)) {
+            totals[part.kind] += part.amount;
+            month[part.kind] += part.amount;
+            const key = `${part.kind}:${part.category.id}`;
+            const entry = categories.get(key)
+                ?? {categoryId: part.category.id, name: part.category.name, icon: part.category.icon, kind: part.kind, amount: 0};
+            entry.amount += part.amount;
+            categories.set(key, entry);
+        }
+    }
+    const round = <T extends KindTotals>(k: T): T => ({...k, need: roundMoney(k.need), keeper: roundMoney(k.keeper), extra: roundMoney(k.extra), unsorted: roundMoney(k.unsorted)});
+    return {
+        totals: round(totals),
+        categories: [...categories.values()]
+            .map((c) => ({...c, amount: roundMoney(c.amount)}))
+            .filter((c) => c.amount !== 0)
+            .sort((a, b) => b.amount - a.amount),
+        months: [...months.values()].map(round).sort((a, b) => a.year - b.year || a.month - b.month),
+    };
+}
+
+export type KindReport = Awaited<ReturnType<typeof getKindReport>>;

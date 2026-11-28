@@ -6,8 +6,9 @@ import {isSelf, parseSelfNames, parseZelle} from "@/lib/import/zelle";
 // People you send money to and get money from, and what they owe you.
 //
 // What someone owes you is the sum of their shares in split transactions: their share of
-// money you paid out counts up (you covered them), their share of money you got counts
-// down (they paid you back). Negative means you owe them.
+// money you paid out counts up (you covered them, or paid them back), their share of money
+// you got counts down (they paid you back). What they paid for you counts down too.
+// Negative means you owe them.
 
 type Db = Prisma.TransactionClient;
 
@@ -57,11 +58,16 @@ export async function personBalances(userId: string, db: Db = prisma): Promise<M
         where: {personId: {not: null}, transaction: {userId}},
         select: {personId: true, amount: true, transaction: {select: {type: true}}},
     });
+    const paidForYou = await db.transaction.findMany({
+        where: {userId, paidById: {not: null}, type: "expense"},
+        select: {paidById: true, amount: true},
+    });
     const balances = new Map<string, number>();
     for (const line of lines) {
         const sign = line.transaction.type === "expense" ? 1 : line.transaction.type === "income" ? -1 : 0;
         balances.set(line.personId!, (balances.get(line.personId!) ?? 0) + sign * line.amount);
     }
+    for (const t of paidForYou) balances.set(t.paidById!, (balances.get(t.paidById!) ?? 0) - t.amount);
     for (const [id, balance] of balances) balances.set(id, roundMoney(balance));
     return balances;
 }

@@ -91,6 +91,9 @@ export async function EditTransaction(form: EditTransactionSchemaType) {
     if (existing.type === "adjustment") {
         throw new Error("Balance adjustments can only be deleted");
     }
+    if (existing.paidById && type === "transfer") {
+        throw new Error("Someone else paid for this, so it can't be a move between your accounts");
+    }
 
     if (type !== "transfer") {
         await saveEntry(user.id, {
@@ -121,6 +124,10 @@ export async function EditTransaction(form: EditTransactionSchemaType) {
                 categorizedBy: null,
                 needsReview: false,
                 categoryConfidence: null,
+                // A move isn't a need or a want, and comes out of your own account
+                kind: null,
+                needsAmount: null,
+                paidById: null,
                 note,
             }
         }),

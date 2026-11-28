@@ -3,7 +3,7 @@
 import React, {useEffect, useState} from 'react';
 import {useMutation, useQuery} from "@tanstack/react-query";
 import {toast} from "sonner";
-import {Loader2, Trash2} from "lucide-react";
+import {HandCoins, ImagePlus, Loader2, Trash2} from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import SkeletonWrapper from "@/components/SkeletonWrapper";
 import {Card} from "@/components/ui/card";
@@ -14,6 +14,8 @@ import {Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle} fro
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@/components/ui/select";
 import {Avatar, usePeople} from "@/app/(dashboard)/_components/PersonPicker";
 import {CompactList} from "@/app/(dashboard)/_components/TransactionList";
+import ScreenshotNotes from "@/app/(dashboard)/_components/ScreenshotNotes";
+import PaidForMe from "@/app/(dashboard)/_components/PaidForMe";
 import {useCurrencyFormatter} from "@/app/(dashboard)/_components/TransactionSheet";
 import {DeletePerson, MergePeople, RenamePerson} from "@/app/(dashboard)/_actions/people";
 import {useInvalidateMoney} from "@/lib/client/useInvalidateMoney";
@@ -37,7 +39,15 @@ function PeoplePage() {
 
     return (
         <>
-            <PageHeader title="People" subtitle="Who owes you, and your Zelle and Venmo"/>
+            <PageHeader title="People" subtitle="Who owes you, and your Zelle and Venmo"
+                        actions={(
+                            <>
+                                <PaidForMe trigger={<Button variant="outline"><HandCoins/>Someone paid for me</Button>}/>
+                                {data?.notesAi && (
+                                    <ScreenshotNotes trigger={<Button variant="outline"><ImagePlus/>Notes from screenshots</Button>}/>
+                                )}
+                            </>
+                        )}/>
             <div className="container flex flex-col gap-4 py-3">
                 <SkeletonWrapper isLoading={people.isLoading}>
                     <div className="grid grid-cols-2 gap-3">
@@ -171,6 +181,11 @@ function PersonSheet({person, onClose, everyone}: { person: PersonRow | null, on
                         {person.aliases.length > 0 && (
                             <p className="text-xs text-muted-foreground">On bank lines as {person.aliases.join(", ")}</p>
                         )}
+                        <PaidForMe person={{id: person.id, name: person.name}} trigger={
+                            <Button type="button" variant="outline" className="self-start">
+                                <HandCoins/>{person.name.split(" ")[0]} paid for me
+                            </Button>
+                        }/>
 
                         <div className="flex flex-col gap-1">
                             <h3 className="font-display text-lg font-semibold">Money with {person.name.split(" ")[0]}</h3>

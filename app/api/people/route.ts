@@ -2,6 +2,7 @@ import {requireUser} from "@/lib/actionResult";
 import prisma from "@/lib/prisma";
 import {linkZellePeople, owedTotals, personBalances} from "@/lib/people";
 import {currencyFormatter, toTransactionRow, transactionRowInclude} from "@/lib/transactionRows";
+import {notesReaderEnabled} from "@/lib/categorize/noteReader";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function GET() {
             where: {userId: user.id},
             include: {
                 transactions: {orderBy: [{date: "desc"}, {createdAt: "desc"}], take: 1, select: {date: true, note: true}},
-                _count: {select: {transactions: true, lines: true}},
+                _count: {select: {transactions: true, lines: true, paidFor: true}},
             },
         }),
         personBalances(user.id),
@@ -37,7 +38,7 @@ export async function GET() {
         lastDate: p.transactions[0]?.date ?? null,
         lastNote: p.transactions[0]?.note ?? null,
         count: p._count.transactions,
-        hasShares: p._count.lines > 0,
+        hasShares: p._count.lines + p._count.paidFor > 0,
     }));
     // People with money between you first, then the most recent
     list.sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance)
@@ -48,6 +49,8 @@ export async function GET() {
         totals: owedTotals(balances),
         people: list,
         recent: recent.map((t) => toTransactionRow(t, formatter)),
+        // Notes from screenshots need an AI model
+        notesAi: notesReaderEnabled(),
     });
 }
 
@@ -58,4 +61,5 @@ export type GetPeopleResponseType = {
         lastNote: string | null, count: number, hasShares: boolean,
     }[],
     recent: ReturnType<typeof toTransactionRow>[],
+    notesAi: boolean,
 };

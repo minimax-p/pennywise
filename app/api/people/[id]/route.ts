@@ -13,7 +13,7 @@ export async function GET(_request: Request, {params}: { params: { id: string } 
     const [balances, transactions, formatter] = await Promise.all([
         personBalances(user.id),
         prisma.transaction.findMany({
-            where: {userId: user.id, OR: [{personId: person.id}, {lines: {some: {personId: person.id}}}]},
+            where: {userId: user.id, OR: [{personId: person.id}, {paidById: person.id}, {lines: {some: {personId: person.id}}}]},
             include: transactionRowInclude,
             orderBy: [{date: "desc"}, {createdAt: "desc"}],
             take: 200,

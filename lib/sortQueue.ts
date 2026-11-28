@@ -6,17 +6,24 @@ import {TRUSTED_CATEGORY} from "@/lib/categorize/suggest";
 import {cashMove, guessTransferAccount, walletMove} from "@/lib/import/plan";
 import {parseSelfNames} from "@/lib/import/zelle";
 import {personBalances} from "@/lib/people";
-import {roundMoney} from "@/lib/ledger";
+import {CENT, roundMoney} from "@/lib/ledger";
+import {notesReaderEnabled} from "@/lib/categorize/noteReader";
+import {categoryKind, SpendKind} from "@/lib/kinds";
 
 // What the Sort page shows: transactions waiting for a category, one card per merchant (or
 // person), with the likely categories as buttons and, where it fits, a quicker answer:
 // "paid you back" for money from someone who owes you, or "a move to Cash" for an ATM line.
+// A person's card lists each payment with its own suggestion, since what you paid a friend
+// for is different every time.
 
 const MAX_ITEMS = 300;
 const MAX_CHOICES = 4;
 const AUTO_SORTED_DAYS = 30;
 
-type Choice = { name: string, type: string, icon: string, probability: number | null };
+// `kind` is the category's need, keeper or extra
+type Choice = { name: string, type: string, icon: string, probability: number | null, kind: SpendKind | null };
+// A payment's own suggestion on a person's card, and where it came from (claude, history...)
+type Pick = Choice & { by: string | null };
 
 export async function getSortQueue(userId: string) {
     const formatter = await currencyFormatter(userId);
@@ -62,20 +69,52 @@ export async function getSortQueue(userId: string) {
         groups.set(key, [...(groups.get(key) ?? []), t]);
     }
 
+    // The category a transaction is in now, when it's one you could keep
+    const kindOf = (category: typeof categories[number]) => {
+        const kind = categoryKind(category);
+        return kind === "unsorted" ? null : kind;
+    };
+    const currentOf = (t: typeof transactions[number]): Pick | null => {
+        const category = categories.find((c) => c.id === t.categoryId);
+        if (!category || category.name === "Unsorted" || category.hidden) return null;
+        return {
+            name: category.name, type: category.type, icon: category.icon, by: t.categorizedBy, kind: kindOf(category),
+            probability: t.categorizedBy === "ai" ? t.categoryConfidence : null,
+        };
+    };
+
+    // The needs share of your last mixed purchase at each merchant, for a one-tap repeat
+    const keys = [...new Set(transactions.map((t) => t.payeeKey).filter((k): k is string => Boolean(k)))];
+    const mixed = keys.length === 0 ? [] : await prisma.transaction.findMany({
+        where: {userId, kind: "mixed", payeeKey: {in: keys}, needsAmount: {not: null}},
+        orderBy: {date: "desc"},
+        select: {payeeKey: true, amount: true, needsAmount: true},
+    });
+    const lastShare = new Map<string, number>();
+    for (const t of mixed) {
+        if (!lastShare.has(t.payeeKey!) && t.amount > 0) lastShare.set(t.payeeKey!, Math.round(t.needsAmount! / t.amount * 100) / 100);
+    }
+
     const cards = [...groups.entries()].map(([key, group]) => {
         const first = group[0];
         const choices: Choice[] = [];
-        const add = (name: string, probability: number | null) => {
-            const category = categoryOf(first.type, name);
-            if (category && name !== "Unsorted" && !choices.some((c) => c.name === name) && choices.length < MAX_CHOICES) {
-                choices.push({name, type: category.type, icon: category.icon, probability});
+        const add = (choice: Choice | null | undefined) => {
+            if (choice && !choices.some((c) => c.name === choice.name) && choices.length < MAX_CHOICES) {
+                choices.push({name: choice.name, type: choice.type, icon: choice.icon, probability: choice.probability, kind: choice.kind});
             }
         };
-        // The current guess first, then Jev's other likely answers, then your usual categories
-        add(first.category.name, first.categorizedBy === "ai" ? first.categoryConfidence : null);
+        const byName = (name: string, probability: number | null) => {
+            const category = categoryOf(first.type, name);
+            return category && name !== "Unsorted" && !category.hidden
+                ? {name, type: category.type, icon: category.icon, probability, kind: kindOf(category)} : null;
+        };
+        // The current guess first (a refund's is a spending category), then Jev's other likely
+        // answers, then your usual categories
+        const current = currentOf(first);
+        add(current);
         const ai = Array.isArray(first.aiSuggestions) ? first.aiSuggestions as { name: string, probability: number }[] : [];
-        for (const s of ai) add(s.name, s.probability);
-        for (const c of frequent(first.type)) add(c.name, null);
+        for (const s of ai) add(byName(s.name, s.probability));
+        for (const c of frequent(first.type)) add({name: c.name, type: c.type, icon: c.icon, probability: null, kind: kindOf(c)});
 
         const owes = first.person ? balances.get(first.person.id) ?? 0 : 0;
         const rows = group.map((t) => toTransactionRow(t, formatter));
@@ -87,17 +126,49 @@ export async function getSortQueue(userId: string) {
             name: rows[0].name,
             total: roundMoney(group.reduce((sum, t) => sum + t.amount, 0)),
             // The suggestion shown as the main button, when there is one
-            suggested: first.category.name !== "Unsorted" ? choices[0]?.name ?? null : null,
+            suggested: current?.name ?? null,
+            // The transactions whose category is a suggestion to keep, for "Keep all"
+            suggestedIds: group.filter((t) => currentOf(t)).map((t) => t.id),
             choices,
             person: first.person ? {...first.person, owes} : null,
-            paidBack: first.type === "income" && owes > 0,
+            // A person's card: each payment's own suggestion, in the order of `rows`
+            picks: first.person ? group.map(currentOf) : null,
+            // Money from someone who owes you, or to someone you owe: the payments that settle it
+            paidBack: first.type === "income" && owes > 0 ? settling(group, owes)
+                : first.type === "expense" && owes < 0 ? settling(group, -owes) : null,
             transfer: transferHint(first),
             // A rule can be made from the merchant or the person
             canAlways: Boolean(first.personId || first.payeeKey),
+            // The needs share of your last mixed purchase here
+            lastNeedsShare: first.payeeKey ? lastShare.get(first.payeeKey) ?? null : null,
         };
     });
 
-    return {aiEnabled: jevEnabled(), total, cards};
+    // For payments with people when it doesn't matter what for
+    const friends = categories.find((c) => c.key === "friends" && !c.hidden);
+    return {
+        aiEnabled: jevEnabled(), notesAi: notesReaderEnabled(), total, cards,
+        friends: friends ? {name: friends.name, icon: friends.icon} : null,
+    };
+}
+
+// Which payments settle what's owed: one for exactly that much, or else the oldest that fit.
+// Never more than is owed, so the rest stays to sort.
+function settling(payments: { id: string, amount: number, date: Date }[], owes: number) {
+    const exact = payments.find((p) => Math.abs(p.amount - owes) < CENT);
+    const ids: string[] = [];
+    let amount = 0;
+    if (exact) {
+        ids.push(exact.id);
+        amount = exact.amount;
+    } else {
+        for (const p of [...payments].sort((a, b) => a.date.getTime() - b.date.getTime())) {
+            if (amount + p.amount > owes + CENT) continue;
+            ids.push(p.id);
+            amount += p.amount;
+        }
+    }
+    return ids.length > 0 ? {ids, amount: roundMoney(amount)} : null;
 }
 
 export type SortQueue = Awaited<ReturnType<typeof getSortQueue>>;
@@ -109,7 +180,7 @@ export async function getAutoSorted(userId: string) {
     const transactions = await prisma.transaction.findMany({
         where: {
             userId, needsReview: false, type: {in: ["income", "expense"]},
-            categorizedBy: {in: ["rule", "history", "keyword", "bank", "ai"]},
+            categorizedBy: {in: ["rule", "history", "keyword", "bank", "ai", "llm"]},
             createdAt: {gte: new Date(Date.now() - AUTO_SORTED_DAYS * 24 * 60 * 60 * 1000)},
         },
         include: transactionRowInclude,
