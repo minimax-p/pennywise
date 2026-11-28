@@ -156,11 +156,11 @@ describe.skipIf(!testDatabaseUrl)("sorting with rules", () => {
 
         const cards = (await getSortQueue(userId)).cards;
         const alex = cards.find((c) => c.person?.name === "Alex Nguyen")!;
-        expect(alex).toMatchObject({paidBack: true, person: {owes: 30}, name: "Zelle from Alex Nguyen"});
+        expect(alex).toMatchObject({paidBack: {ids: alex.ids, amount: 30}, person: {owes: 30}, name: "Zelle from Alex Nguyen"});
         const atm = cards.find((c) => c.name === "ATM Withdrawal")!;
         expect(atm.transfer).toMatchObject({accountId: cash.id, into: true});
 
-        expect((await MarkPaidBack({ids: alex.ids})).ok).toBe(true);
+        expect((await MarkPaidBack({ids: alex.paidBack!.ids})).ok).toBe(true);
         expect((await MakeTransfer({ids: atm.ids, accountId: atm.transfer!.accountId})).ok).toBe(true);
         expect(await getBalance(cash)).toBe(100);
         expect(await prisma.transactionLine.count({where: {transaction: {userId}, personId: {not: null}}})).toBe(2);

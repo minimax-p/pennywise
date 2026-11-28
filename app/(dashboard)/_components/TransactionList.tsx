@@ -20,10 +20,12 @@ function kindOf(row: TransactionRow) {
 }
 
 // "Groceries, Household, Alex" for a split; "Paid back by Alex" when it's all someone's share
-export function splitLabel(row: Pick<TransactionRow, "type" | "lines">) {
-    const people = row.lines.filter((l) => l.person).map((l) => l.person!.name);
-    if (people.length > 0 && people.length === row.lines.length && new Set(people).size === 1) {
-        return row.type === "income" ? `Paid back by ${people[0]}` : `Covered ${people[0]}`;
+export function splitLabel(row: Pick<TransactionRow, "type" | "lines"> & { person?: { id: string } | null }) {
+    const people = row.lines.filter((l) => l.person).map((l) => l.person!);
+    if (people.length > 0 && people.length === row.lines.length && new Set(people.map((p) => p.id)).size === 1) {
+        if (row.type === "income") return `Paid back by ${people[0].name}`;
+        // Money sent to the person themselves pays them back; a purchase covers them
+        return row.person?.id === people[0].id ? `Paid ${people[0].name} back` : `Covered ${people[0].name}`;
     }
     return "Split: " + row.lines.map((l) => l.category?.name ?? l.person?.name).join(", ");
 }
@@ -32,7 +34,7 @@ function subtitle(row: TransactionRow) {
     if (row.type === "transfer") return `${row.accountName ?? "?"} → ${row.toAccountName ?? "?"}`;
     if (row.type === "adjustment") return `Balance adjustment · ${row.accountName ?? row.toAccountName ?? ""}`;
     const what = row.lines.length > 0 ? splitLabel(row) : row.category.name;
-    const who = row.person && !what.includes(row.person.name) ? row.person.name : null;
+    const who = row.paidBy ? `paid by ${row.paidBy.name}` : row.person && !what.includes(row.person.name) ? row.person.name : null;
     return [what, who, row.accountName].filter(Boolean).join(" · ");
 }
 

@@ -2,6 +2,9 @@ import prisma from "@/lib/prisma";
 import {payeeKey} from "@/lib/payee";
 import {loadRules, matchRule} from "@/lib/rules";
 import {Alternative, askJev, AUTO_ACCEPT_CONFIDENCE, CategoryOption, jevEnabled, JevContext, PastChoice} from "@/lib/categorize/jev";
+import {notesReaderEnabled, readPayments} from "@/lib/categorize/noteReader";
+import {loadReadContext} from "@/lib/categorize/people";
+import {displayName} from "@/lib/people";
 
 // Picks a category for new transactions, most trusted source first:
 // 1. your rules
@@ -10,8 +13,13 @@ import {Alternative, askJev, AUTO_ACCEPT_CONFIDENCE, CategoryOption, jevEnabled,
 // 4. keywords like PAYROLL or NETFLIX
 // 5. Jev, when TYPESAFE_API_KEY is set
 // Anything left is Unsorted and waits on the Sort page.
+//
+// Payments with people (Zelle, Venmo) are different: what you paid a friend for changes every
+// time, so only a rule files them by itself. An AI model, when you set one up (see
+// lib/categorize/llm.ts), reads the note and files the ones whose note says plainly what they were for. The rest wait on the Sort
+// page, with what you picked for that person last time as the suggestion.
 
-export type CategorySource = "rule" | "history" | "bank" | "keyword" | "ai" | "none";
+export type CategorySource = "rule" | "history" | "bank" | "keyword" | "ai" | "llm" | "none";
 
 export type CategorySuggestion = {
     name: string;
@@ -22,6 +30,8 @@ export type CategorySuggestion = {
     alternatives: Alternative[] | null;
     // A rule's name for the merchant
     rename?: string | null;
+    // Only a suggestion: it waits on the Sort page for you to keep or change
+    tentative?: boolean;
 };
 
 export type SuggestInput = {
@@ -35,6 +45,8 @@ export type SuggestInput = {
     // The person on the line, for rules about people
     person?: string | null;
     personId?: string | null;
+    // The Zelle or Venmo note, which the notes reader reads
+    note?: string | null;
 };
 
 // Categories below are keys of the built-in categories in prisma/categories.mjs, so they keep
@@ -119,9 +131,15 @@ export const TRUSTED_CATEGORY = {
     category: {type: {in: ["income", "expense"]}},
 };
 
+// A Zelle or Venmo payment with someone, as opposed to a merchant
+function withPerson(input: SuggestInput) {
+    return Boolean(input.person || input.personId);
+}
+
 export function needsReview(suggestion: CategorySuggestion) {
     return suggestion.name === "Unsorted"
         || suggestion.source === "none"
+        || Boolean(suggestion.tentative)
         || (suggestion.source === "ai" && (suggestion.confidence ?? 0) < AUTO_ACCEPT_CONFIDENCE);
 }
 
@@ -200,7 +218,7 @@ export async function suggestCategories(
         const none = {confidence: null, alternatives: null, rename: rule?.rename ?? null};
         if (rule?.category && rule.category.type === type) return {name: rule.category.name, source: "rule", ...none};
         const fromHistory = keys[i] && learned.get(`${income ? "income" : "expense"}:${keys[i]}`);
-        if (fromHistory) return {name: fromHistory, source: "history", ...none};
+        if (fromHistory) return {name: fromHistory, source: "history", ...none, tentative: withPerson(input)};
         if (!income && input.bankCategory) {
             const fromBank = nameOfKey(BANK_CATEGORIES[input.bankCategory.trim().toUpperCase()]);
             if (fromBank) return {name: fromBank, source: "bank", ...none};
@@ -210,11 +228,37 @@ export async function suggestCategories(
         return {name: "Unsorted", source: "none", ...none};
     });
 
+    // The AI model reads the notes on payments with people
+    const reader = notesReaderEnabled();
+    if (reader) {
+        const unsure = inputs.map((input, i) => i)
+            .filter((i) => withPerson(inputs[i]) && inputs[i].note?.trim() && useAi(i)
+                && (suggestions[i].source === "none" || suggestions[i].tentative));
+        if (unsure.length > 0) {
+            const readings = await readPayments(unsure.map((i) => ({
+                date: inputs[i].date,
+                amount: Math.abs(inputs[i].amount),
+                direction: inputs[i].amount > 0 ? "received" : "sent",
+                person: inputs[i].person ? displayName(inputs[i].person!) : "someone",
+                note: inputs[i].note ?? null,
+            })), await loadReadContext(userId));
+            unsure.forEach((i, n) => {
+                const reading = readings[n];
+                if (!reading?.category) return;
+                suggestions[i] = {
+                    name: reading.category, source: "llm", confidence: null, alternatives: null,
+                    rename: suggestions[i].rename, tentative: !reading.sure,
+                };
+            });
+        }
+    }
+
     // Ask Jev once per merchant and direction for whatever is still unsorted
     if (jevEnabled()) {
         const groups = new Map<string, number[]>();
         suggestions.forEach((s, i) => {
-            if (s.source !== "none" || !useAi(i)) return;
+            // With a notes reader, it handles payments with people
+            if (s.source !== "none" || !useAi(i) || (reader && withPerson(inputs[i]))) return;
             const groupKey = `${inputs[i].amount > 0 ? "in" : "out"}:${keys[i] ?? inputs[i].description.toUpperCase()}`;
             groups.set(groupKey, [...(groups.get(groupKey) ?? []), i]);
         });

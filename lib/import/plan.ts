@@ -291,10 +291,10 @@ export async function planImport(userId: string, account: Account, rows: Stateme
     });
 
     // Categories for every line, in case one is switched to income or expense in the
-    // preview; only new income and expense lines are sent to Jev
+    // preview; only new income and expense lines are sent to Jev or your notes reader
     const suggestions = await suggestCategories(
         userId,
-        rows.map((row, i) => ({...row, accountName: account.name, accountType: account.type, person: plan[i].person})),
+        rows.map((row, i) => ({...row, accountName: account.name, accountType: account.type, person: plan[i].person, note: row.memo ?? null})),
         (i) => plan[i].status === "new" && plan[i].kind !== "transfer",
     );
     return plan.map((row, i) => row.linkTransactionId

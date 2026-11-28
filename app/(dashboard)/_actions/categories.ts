@@ -29,12 +29,16 @@ export async function CreateCategory(form: CreateCategorySchemaType) {
     const parsed = CreateCategorySchema.safeParse(form);
     if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Check the form");
     const user = await requireUser();
-    const {name, icon, type, group} = parsed.data;
+    const {name, icon, type, group, kind} = parsed.data;
     const taken = await nameTaken(user.id, name, type);
     if (taken) throw new Error(taken);
     const last = await prisma.category.aggregate({_max: {sortOrder: true}});
     return prisma.category.create({
-        data: {userId: user.id, name, icon, type, group, isUniversal: false, sortOrder: (last._max.sortOrder ?? 0) + 1},
+        data: {
+            userId: user.id, name, icon, type, group, isUniversal: false, sortOrder: (last._max.sortOrder ?? 0) + 1,
+            // New spending categories are extras until you say otherwise
+            kind: type === "expense" ? kind ?? "extra" : null,
+        },
     });
 }
 
@@ -42,12 +46,15 @@ export async function UpdateCategory(form: UpdateCategorySchemaType): Promise<Ac
     const parsed = UpdateCategorySchema.safeParse(form);
     if (!parsed.success) return {ok: false, error: parsed.error.issues[0]?.message ?? "Check the form"};
     const user = await requireUser();
-    const {id, name, icon, group, hidden} = parsed.data;
+    const {id, name, icon, group, hidden, kind} = parsed.data;
     const category = await editable(user.id, id);
     if (!category) return {ok: false, error: "This category can't be changed"};
     const taken = await nameTaken(user.id, name, category.type, id);
     if (taken) return {ok: false, error: taken};
-    await prisma.category.update({where: {id}, data: {name, icon, group, hidden}});
+    await prisma.category.update({
+        where: {id},
+        data: {name, icon, group, hidden, ...(category.type === "expense" && kind ? {kind} : {})},
+    });
     return {ok: true, data: null};
 }
 

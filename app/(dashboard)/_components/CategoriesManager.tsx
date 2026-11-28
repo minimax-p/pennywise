@@ -16,27 +16,45 @@ import {CreateCategory, MergeCategory, UpdateCategory} from "@/app/(dashboard)/_
 import {useInvalidateMoney} from "@/lib/client/useInvalidateMoney";
 import {SYSTEM_KEYS} from "@/prisma/categories.mjs";
 import {TransactionType} from "@/lib/types";
+import {categoryKind, KIND_INFO, SPEND_KINDS, SpendKind} from "@/lib/kinds";
 import {cn} from "@/lib/utils";
 
 const isSystem = (c: Category) => Boolean(c.key && (SYSTEM_KEYS as readonly string[]).includes(c.key));
 
-// Your categories by group, to rename, regroup, hide or merge
+// Your categories, to rename, regroup, hide or merge. Spending categories are listed as
+// needs, keepers and extras, the way you decide what to cut; money-in ones by group.
 function CategoriesManager({type}: { type: TransactionType }) {
     const query = useAllCategories();
     const all = Array.isArray(query.data) ? query.data : [];
     const categories = all.filter((c) => c.type === type && !isSystem(c));
-    const groups = new Map<string, Category[]>();
-    for (const c of categories) {
-        const heading = c.group ?? (type === "income" ? "Income" : "Other");
-        groups.set(heading, [...(groups.get(heading) ?? []), c]);
+    const sections = new Map<string, { hint?: string, dot?: string, list: Category[] }>();
+    if (type === "expense") {
+        for (const kind of SPEND_KINDS) sections.set(KIND_INFO[kind].plural, {hint: KIND_INFO[kind].hint, dot: KIND_INFO[kind].dot, list: []});
+        for (const c of categories) {
+            const kind = categoryKind(c);
+            sections.get(KIND_INFO[kind === "unsorted" || !kind ? "extra" : kind].plural)!.list.push(c);
+        }
+    } else {
+        for (const c of categories) {
+            const heading = c.group ?? "Income";
+            sections.set(heading, {list: [...(sections.get(heading)?.list ?? []), c]});
+        }
     }
     const groupNames = [...new Set(all.map((c) => c.group).filter((g): g is string => Boolean(g)))];
 
     return (
         <div className="flex flex-col gap-4 text-sm">
-            {[...groups.entries()].map(([heading, list]) => (
+            {[...sections.entries()].map(([heading, {hint, dot, list}]) => (
                 <div key={heading} className="flex flex-col gap-2">
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{heading}</h3>
+                    <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                        {dot && <span className={cn("h-2 w-2 rounded-full", dot)}/>}{heading}
+                        {hint && <span className="font-semibold normal-case tracking-normal">· {hint}</span>}
+                    </h3>
+                    {list.length === 0 && heading === KIND_INFO.keeper.plural && (
+                        <p className="text-xs text-muted-foreground">
+                            None yet. Open a want you keep on purpose so life stays livable, like eating out with friends, and make it a keeper.
+                        </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                         {list.map((category) => (
                             <CategoryDialog key={category.id} category={category} type={type} groups={groupNames} siblings={categories}
@@ -68,6 +86,7 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
     const [icon, setIcon] = useState("");
     const [group, setGroup] = useState("");
     const [hidden, setHidden] = useState(false);
+    const [kind, setKind] = useState<SpendKind>("extra");
     const [mergeInto, setMergeInto] = useState("");
     const queryClient = useQueryClient();
     const invalidate = useInvalidateMoney();
@@ -78,6 +97,8 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
         setIcon(category?.icon ?? "");
         setGroup(category?.group ?? "");
         setHidden(category?.hidden ?? false);
+        const own = category ? categoryKind(category) : null;
+        setKind(own && own !== "unsorted" ? own : "extra");
         setMergeInto("");
     }, [open, category]);
 
@@ -90,10 +111,10 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
     const save = useMutation({
         mutationFn: async () => {
             if (!category) {
-                await CreateCategory({name, icon, type, group});
+                await CreateCategory({name, icon, type, group, kind: type === "expense" ? kind : null});
                 return;
             }
-            const response = await UpdateCategory({id: category.id, name, icon, group, hidden});
+            const response = await UpdateCategory({id: category.id, name, icon, group, hidden, kind: type === "expense" ? kind : null});
             if (!response.ok) throw new Error(response.error);
         },
         onSuccess: () => done(category ? "Saved" : `Added ${name}`),
@@ -140,6 +161,23 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
                                list="category-groups" placeholder="e.g. Food"/>
                         <datalist id="category-groups">{groups.map((g) => <option key={g} value={g}/>)}</datalist>
                     </div>
+                    {type === "expense" && (
+                        <div className="flex flex-col gap-2">
+                            <Label>Counts as</Label>
+                            <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-secondary p-1.5" role="radiogroup" aria-label="Counts as">
+                                {SPEND_KINDS.map((k) => (
+                                    <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                                            className={cn("flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-extrabold transition-colors",
+                                                kind === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+                                        <span className={cn("h-2 w-2 rounded-full", KIND_INFO[k].dot)}/>{KIND_INFO[k].label}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                                {KIND_INFO[kind].hint}. Every transaction in it counts this way, past ones too, unless you changed one by itself.
+                            </p>
+                        </div>
+                    )}
                     {category && (
                         <label className="flex items-center justify-between gap-2 rounded-2xl bg-secondary px-3 py-2 text-sm font-semibold">
                             Hide it from the lists

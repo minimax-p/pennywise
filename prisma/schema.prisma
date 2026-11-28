@@ -32,6 +32,9 @@ model Category {
   sortOrder   Int           @default(0)
   // Hidden categories aren't offered any more; transactions already in them keep them
   hidden      Boolean       @default(false)
+  // Spending categories only: need, keeper (a want you keep on purpose) or extra (a want
+  // you'd cut first). Transactions count as their category's kind unless they say otherwise.
+  kind        String?
   Transaction Transaction[]
   lines       TransactionLine[]
   rules       Rule[]
@@ -89,6 +92,13 @@ model Transaction {
   categoryConfidence Float?
   // Jev's most likely categories, [{name, probability}], offered as one-tap choices
   aiSuggestions      Json?
+  // Counts as need, keeper or extra instead of its category's kind, or mixed: `needsAmount`
+  // of it is a need and the rest an extra (a Target run that's half groceries)
+  kind               String?
+  needsAmount        Float?
+  // Someone else paid for it: you owe them the amount. Not taken from any of your accounts.
+  paidById           String?
+  paidBy             Person?       @relation("PaidBy", fields: [paidById], references: [id], onDelete: Restrict)
   importedRows       ImportedRow[]
 
   @@index([categoryId])
@@ -96,6 +106,7 @@ model Transaction {
   @@index([toAccountId])
   @@index([plaidItemId])
   @@index([personId])
+  @@index([paidById])
   @@index([userId, date])
   @@index([userId, payeeKey])
   @@index([userId, needsReview])
@@ -207,6 +218,8 @@ model Person {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
   transactions Transaction[]
+  // What they paid for you
+  paidFor      Transaction[]     @relation("PaidBy")
   lines        TransactionLine[]
   rules        Rule[]
 

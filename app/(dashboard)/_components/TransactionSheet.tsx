@@ -14,6 +14,8 @@ import {AccountChips, useAccounts, useRememberedAccount} from "@/app/(dashboard)
 import {amountToCents, centsToAmount, Keypad, pressKey, useKeyboardDigits} from "@/app/(dashboard)/_components/Keypad";
 import SplitEditor, {lineCents, newLine, SplitLine, splitProblem} from "@/app/(dashboard)/_components/SplitEditor";
 import {PersonCombobox, PersonValue, usePeople} from "@/app/(dashboard)/_components/PersonPicker";
+import KindPicker, {needsToSend} from "@/app/(dashboard)/_components/KindPicker";
+import {categoryKind, isSpendKind, KindChoice} from "@/lib/kinds";
 import {CreateTransfer, DeleteTransaction, EditTransaction, SaveEntry} from "@/app/(dashboard)/_actions/transactions";
 import {CreateTransferSchema, EditTransactionSchema} from "@/schema/transaction";
 import {DateToUTCDate, GetFormatterForCurrency, ToDayString} from "@/lib/helpers";
@@ -116,6 +118,9 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
     const [keypad, setKeypad] = useState(true);
     const [suggesting, setSuggesting] = useState(false);
     const [lastTime, setLastTime] = useState<Merchant | null>(null);
+    // Need, keeper or extra when it isn't the category's kind, or mixed with a needs part
+    const [spendKind, setSpendKind] = useState<KindChoice | null>(null);
+    const [needs, setNeeds] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [rememberedAccount, rememberAccount] = useRememberedAccount(`pennywise:${kind}-account`);
@@ -155,6 +160,8 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
             setCategory(k === "transfer" || unsorted || transaction.lines.length > 0 ? null
                 : {name: transaction.category.name, type: transaction.category.type as PickedCategory["type"]});
             setMode(paidBack ? "payback" : transaction.lines.length > 0 ? "split" : "category");
+            setSpendKind(transaction.spendKind === "mixed" || isSpendKind(transaction.spendKind) ? transaction.spendKind : null);
+            setNeeds(transaction.needsAmount ? transaction.needsAmount.toFixed(2) : "");
         } else {
             setKind(initialKind);
             setDigits("");
@@ -168,6 +175,8 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
             setMode("category");
             setToAccountId(null);
             setKeypad(true);
+            setSpendKind(null);
+            setNeeds("");
         }
     }, [open, transaction, initialKind]);
 
@@ -236,6 +245,13 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
         return top;
     }, [merchants, categoryList, entryKind, category]);
 
+    // The picked category's kind, and whether this can be counted as need or want at all
+    const pickedCategory = category && categoryList?.find((c) => c.name === category.name && c.type === category.type);
+    const pickedKind = pickedCategory ? categoryKind(pickedCategory) : null;
+    const showKind = kind !== "transfer" && mode === "category" && category?.type === "expense";
+    const allowMixed = showKind && kind === "expense";
+    const lastShare = merchants.find((m) => m.type === "expense" && m.name.toLowerCase() === description.trim().toLowerCase())?.needsShare ?? null;
+
     // People who owe you, first, for "Paid back"
     const owers = (peopleData?.people ?? []).filter((p) => p.balance > 0);
 
@@ -280,11 +296,15 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
             }
             if (mode === "category" && !category) throw new FormError("Pick a category, or Later");
 
+            const kindChoice = showKind ? (spendKind === "mixed" && !allowMixed ? null : spendKind) : null;
+            if (kindChoice === "mixed" && !needsToSend(kindChoice, needs)) throw new FormError("Type the needs part");
             const response = await SaveEntry({
                 id: transaction?.id,
                 type: kind, amount, date, description, note, accountId,
                 category: mode === "category" ? category : null,
                 lines: split,
+                // Waiting on Sort keeps what it was
+                ...(mode === "later" ? {} : {spendKind: kindChoice, needsAmount: needsToSend(kindChoice, needs)}),
                 // A new payer is who the money came from; otherwise editing keeps the person on it
                 ...(mode === "payback" && payer ? {person: personRef(payer)} : {}),
             });
@@ -479,6 +499,17 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
                             )}
                             {mode === "later" && (
                                 <p className="text-xs text-muted-foreground">It waits on the Sort page until you pick a category.</p>
+                            )}
+                            {showKind && (
+                                <KindPicker categoryKind={pickedKind === "unsorted" ? null : pickedKind} categoryName={category?.name}
+                                            value={spendKind === "mixed" && !allowMixed ? null : spendKind} onChange={setSpendKind}
+                                            needs={needs} onNeeds={setNeeds} total={amount} allowMixed={allowMixed}
+                                            lastShare={lastShare} formatter={formatter}/>
+                            )}
+                            {transaction?.paidBy && (
+                                <p className="rounded-2xl bg-move-soft px-3 py-2 text-xs font-semibold text-move-ink">
+                                    {transaction.paidBy.name} paid for this, so you owe them until you pay them back.
+                                </p>
                             )}
                             {mode === "payback" && (
                                 <div className="flex flex-col gap-2 rounded-2xl bg-income-soft p-3">

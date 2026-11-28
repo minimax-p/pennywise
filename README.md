@@ -19,15 +19,20 @@ Built with Next.js 14 (App Router), Prisma with PostgreSQL, TanStack Query, shad
   - Categories are suggested from what you picked before for the same merchant.
 - **Logging in a few taps:** the + button opens a number pad (type 8640 for $86.40). Pick a place you've been and Pennywise fills in how you paid and the category from last time. **Split** divides a payment between categories and people, **Paid back** settles what someone owes you, and **Later** leaves it for the Sort page.
 - **People:** Zelle and Venmo payments are linked to the person on the line, with their notes in view. Splitting a bill adds up what each person owes you; when they pay you back it settles, without counting as income.
+- **What each payment to a friend was for:** a person's Sort card lists every payment with its note and its own category, so the pho, the Uber and the concert ticket you paid Sang back for each go where they belong. Type the note you wrote if the bank left it out, or file the ones you don't remember as 🤝 **Friends**. With an AI model you choose (any OpenAI-compatible service, one running on your own computer, or Claude), the notes are read and filed for you, and screenshots of your Zelle or Venmo history put back the notes bank statements leave out.
 - **Cash:** a Cash account works like any other. ATM withdrawals and cash deposits on your bank statement move money in and out of it, ATM and overdraft fees are filed as Fees & interest, and when you count your wallet, a shortfall can be counted as cash you spent without logging.
 - **iPhone shortcuts:** an automation logs each Apple Pay purchase the moment you pay, and **Log a purchase** asks four quick questions (how much, where, paid with, category) for card swipes and cash, from the Action button, Back Tap or Siri.
-- **Sort, one card at a time:** every transaction Pennywise isn't sure about waits here, one card per merchant or person, so one swipe files all three Walmart runs. Swipe right to keep the suggestion, left for later, or tap a category; Undo takes it back. Zelle cards show the person and the note with a **paid me back** button, and ATM or card-payment lines that were filed as spending offer to become a move. On a computer: → keep, ← later, 1–4 pick, Z undo, E edit. An **Auto-sorted** tab shows what Pennywise filed by itself, to spot-check.
+- **Sort, one card at a time:** every transaction Pennywise isn't sure about waits here, one card per merchant or person, so one swipe files all three Walmart runs. Swipe right to keep the suggestion, left for later, or tap a category; Undo takes it back. Zelle cards list each payment with its note and a category of its own, with a **paid me back** button for what someone owes you, and ATM or card-payment lines that were filed as spending offer to become a move. On a computer: → keep, ← later, 1–4 pick, Z undo, E edit. An **Auto-sorted** tab shows what Pennywise filed by itself, to spot-check.
 - **Rules:** **Always file Walmart like this** on a Sort card makes a rule, and Walmart never waits on Sort again. Rules can also match text in the description or a person (Zelle to your landlord is Rent), and rename what they match. They're applied before anything else and never leave your server. Edit them on Manage.
 - **Readable names:** "WAL-MART #2131    MIDDLETOWN NY" shows as Walmart and "SQ *BLUE BOTTLE COFFEE 0412" as Blue Bottle Coffee. Rename any line; the bank's text is kept and shown under it.
 - **AI sorting with Jev (optional):** with a TypeSafe AI key, Jev picks categories for merchants you haven't sorted before. Confident answers are filed automatically and unsure ones go to the Sort page.
+- **An AI model reads your Zelle notes (optional):** point Pennywise at any OpenAI-compatible model (a hosted one, or Ollama on your own computer) or at Claude, and it reads what the note on a payment with a friend says ("pho 🍜", "uber home") and files it; notes that don't say stay on Sort with its guess.
 - **Spending that means something:** moving money between your accounts isn't spending or income. A refund, or a friend paying you back, filed under the spending category it was for lowers that spending instead of counting as income.
 - **Categories that fit:** about 25, in groups (Home, Food, Getting around, Life, Money), with keywords for well-known chains so Walmart, Chipotle or Sunoco are filed without asking. Rename, regroup, hide or merge any of them on Manage, and add your own.
-- **Reports:** spending and money in by month or year, by category, with a chart and a table.
+- **Needs and wants:** every spending category is a **need**, a **keeper** (a want you keep on purpose, so life stays livable) or an **extra** (a want you'd cut first). Your history sorts itself by its categories; flip a single payment when it's different, like a lunch that was really a need.
+- **Mixed purchases in one number:** a Target run that's half groceries is **Mixed**: type the needs part (or tap *Mostly needs*, *About half*, or *Last time: 70%*) and the rest counts as extras. No itemizing.
+- **Someone paid for me:** a friend bought your groceries? Log it on People: it's your spending, and you owe them. When your Zelle to them comes in, Sort offers **Paid them back**, so it isn't counted twice.
+- **Reports:** spending and money in by month or year, by category or by needs and wants, with a chart and a table.
 - **Transactions:** every account in one list, grouped by day. Search descriptions, people, notes, categories and amounts, filter by kind, account or dates, and tap a line to edit or delete it.
 - **Login:** a single password. Wrong guesses are throttled, and the session cookie is signed.
 - **Made for the iPhone:** a bottom tab bar with a + button, sheets that slide up, big tap targets, and a soft dark mode that follows your phone. Add it to the home screen from Safari and it opens like an app.
@@ -187,6 +192,8 @@ Importing statements fills in the rest, and matches the purchases already logged
 
 Covered dinner for friends? In the + sheet, pick **Split**, give your share a category and add each person's share (or **Split evenly with…**). Only your share counts as spending; the rest shows up as **Owed to you** on Home and on the **People** page. When someone pays you back, log it (or edit their imported Zelle) as **Paid back**: it settles their share and isn't income.
 
+Someone paid for you, like a friend who bought your groceries? On **People**, tap **Someone paid for me** (or open the person and tap **… paid for me**), and type how much and what it was for. It counts as your spending, though it didn't come out of your accounts, and shows as money you owe them. When you pay them back by Zelle or Venmo, their Sort card offers **Paid them back** (or ↩️ on the line), which settles it without counting the money twice. Never more than you owe: a payment past that stays to sort.
+
 People are created from Zelle and Venmo lines as you import. On the People page you can rename them and merge two spellings of the same person.
 
 ### 4. Check your balances now and then
@@ -210,9 +217,31 @@ Anything it isn't sure about goes to **Sort**, which shows a count in the menu a
 
 The category you pick is also used the next time that merchant shows up, so the Sort page gets shorter over time.
 
+#### Zelle and Venmo with friends
+
+What you send a friend is different every time: your half of dinner one week, an Uber the next. So a person's card lists each payment on its own line, with its date, amount, note and category:
+- Each line starts with a suggestion: your AI model's reading of the note (✨), or what you picked for that person last time. Tap the category on a line to change it.
+- Bank statements usually leave out the note you wrote on a Zelle payment. Tap **No note** on a line to type what it was for; with an AI model set up, the category follows what you typed.
+- Don't remember? **Keep** files the lines without a category as 🤝 **Friends**: money you paid a friend back for something. **Paid … back for something** files the whole card that way. Money a friend sends you in Friends lowers it, so it shows what went back and forth with friends.
+- **All of them as** files every line under one category, and **Always file … like this** then makes a rule (for a roommate's rent, say).
+- On money from someone who owes you, **… paid me back** settles what they owe, and never more: a payment past that stays to sort. ↩️ on a line settles that one.
+
+Because of this, the next payment to a person is never filed silently from your last choice, only suggested. Rules still file them.
+
 ### Categories
 
-Pennywise starts with a short list of categories in groups. On **Manage**, tap one to rename it, change its emoji, move it to another group or hide it; or merge it into another, which moves its transactions. Hidden categories aren't offered any more, but transactions keep them. Transfer, Split, Adjustment and Unsorted can't be changed, because Pennywise relies on them.
+Pennywise starts with a short list of categories in groups, including 🤝 Friends for money with friends when it doesn't matter what for.
+
+Each spending category is also a **need**, a **keeper** or an **extra**:
+- **Needs** have to happen: rent, utilities, phone, household, groceries, gas, car, rides and transit, health, personal care, fees, taxes, education.
+- **Keepers** are wants you keep on purpose, so you don't go insane. None start as keepers: pick yours, like eating out with friends.
+- **Extras** are the wants you'd cut first: everything else, and any category you add until you say otherwise.
+
+On **Manage** they're listed that way; open one to change it. Its transactions follow, past ones too. A single payment can count differently: on its Sort card or in its edit sheet, pick another under **Counts as**, or **Mixed** for a purchase that's part need, part extra. Reports has a **Needs & wants** view with each kind's categories and, for a year, every month as one bar. Money back (a refund, a friend's share) lowers the kind it came back to, and what's still waiting on Sort is shown apart, as not sorted yet.
+
+When it's hard to tell: if not buying it would hurt your health, safety, income, home or getting through a normal day, it's a need, at its plainest. The upgrade on top is a want. Buying to prevent something counts as a need when what it prevents would be a need-level problem (insurance, an oil change, a backup), and as a want otherwise. Unsure? Call it a want, and keep it on purpose.
+
+ On **Manage**, tap one to rename it, change its emoji, move it to another group or hide it; or merge it into another, which moves its transactions. Hidden categories aren't offered any more, but transactions keep them. Transfer, Split, Adjustment and Unsorted can't be changed, because Pennywise relies on them.
 
 Updating from an earlier version moves your transactions from the old, longer list to the new one (for example Restaurants, Fast Food and Takeout all become Eating out). Categories you made yourself stay as they are.
 
@@ -236,6 +265,39 @@ To turn it on, create an API key at typesafe.ai, add it to `/opt/pennywise/.env`
 For a new merchant, Jev receives the transaction's description, amount, date, the account's name and type, the bank's category, your category names, and up to 40 of your recent merchant → category choices. It doesn't receive account numbers or balances. Check TypeSafe's terms for how they handle that data. Without a key, nothing leaves your server and everything else works the same.
 
 To sort transactions that came in before you added the key, use **Ask Jev** on the Sort page.
+
+## Optional: an AI model reads your Zelle notes
+
+Pennywise can ask a language model about your payments with people:
+- **Reading notes:** for each Zelle or Venmo payment with a person, the model reads the note and picks one of your categories. When the note says plainly what it was for ("pho 🍜", "uber home", "rent"), the payment is filed and shows on the **Auto-sorted** tab as *Read from the note*. Otherwise it stays on the Sort page with the model's guess. Payments are read as you import them, and **Read my notes** on the Sort page reads the ones already waiting.
+- **Notes from screenshots:** bank statements leave out the note you wrote on a Zelle payment, but your Zelle activity in your bank's app shows it. On the Sort or People page, **Notes from screenshots** takes screenshots of your Zelle or Venmo history; the model lists the payments in each, and every note goes on the imported payment with the same amount and direction, a matching name and a date a few days apart at most. Notes you already have are kept, and a payment that could be one of two is left alone.
+
+You choose where your data goes. Add one of these to `/opt/pennywise/.env` on the server, then run `./scripts/deploy.sh restart`:
+
+**Any OpenAI-compatible model** (OpenRouter, Groq, Together, Google Gemini, Mistral, or a server you run with Ollama, LM Studio or vLLM):
+
+```bash
+LLM_BASE_URL=https://openrouter.ai/api/v1     # the service's address, up to /chat/completions
+LLM_MODEL=model-name                          # the model's name at that service
+LLM_API_KEY=your-key                          # leave out if the server doesn't need one
+LLM_VISION_MODEL=...                          # only if LLM_MODEL can't read images; used for screenshots
+LLM_REASONING_EFFORT=none                     # optional: turns off a thinking model's thinking (see below)
+LLM_TIMEOUT_SECONDS=180                       # optional: how long to wait for an answer
+```
+
+For screenshots the model has to read images (Gemma 3 and 4, Llama 3.2 Vision, Qwen-VL, GPT-4o mini and Gemini do). Answers are asked for as JSON that follows a schema; servers that don't support that get the schema in the prompt instead, and the answer is checked either way.
+
+For nothing to leave your own machines, run the model yourself: `ollama pull gemma4:12b` on a computer with 16 GB of memory or more, and set `LLM_BASE_URL=http://that-computer:11434/v1` and `LLM_MODEL=gemma4:12b`. The Pennywise server has to be able to reach it (a VPS can't reach your laptop at home without something like Tailscale). Thinking models are slow on a laptop: with `LLM_REASONING_EFFORT=none`, gemma4:12b on an Apple M2 Pro with 16 GB read 7 notes in about 17 seconds and a screenshot in about 22, and got the same answers as with thinking, which took four minutes. `LLM_REASONING_EFFORT` is sent as `reasoning_effort`, which some services don't accept; leave it out if requests fail.
+
+**Claude** from Anthropic: `ANTHROPIC_API_KEY=your-key`, from console.anthropic.com. Pennywise uses Claude Haiku 5.5; at $0.10 per million input tokens, reading a hundred payments or a screenshot costs well under a cent. If `LLM_BASE_URL` is set too, it wins.
+
+To check that a model can do it before you deploy, run the live check from your computer with the same settings. It sends only made-up payments and the sample screenshot in `tests/fixtures`:
+
+```bash
+LLM_LIVE_TEST=1 LLM_BASE_URL=... LLM_MODEL=... npx vitest run tests/llmLive.test.ts
+```
+
+What the model receives for each payment: the date, amount, whether you sent or received it, and the note. People's names are replaced with "person 1", "person 2" and so on, so it only knows which payments are with the same person. It also gets your category names and up to 20 payments with people you filed yourself, as examples (with names replaced the same way). Screenshots are sent as images, shrunk in your browser first, so the model sees whatever is in them, names included; Pennywise doesn't keep them. Nothing else leaves your server: no account numbers, balances or merchants. Check the terms of the service you pick for how it handles API data. Without any of these settings, nothing is sent anywhere.
 
 ## Optional: Plaid bank sync
 
@@ -288,14 +350,15 @@ lib/
   ledger.ts               Balances, running balances and balance-check verification (no database)
   accounts.ts             Loads ledgers; account groups for Home
   classify.ts             What counts as spending or income, splits included (shared with the browser)
-  reports.ts              Spending and income from transactions, by category, day and month
+  reports.ts              Spending and income from transactions, by category, day and month, and by need and want
+  kinds.ts                Needs, keepers and extras: what each transaction counts as (shared with the browser)
   entries.ts              Saving spending and income with a person and split lines
   people.ts, split.ts     People, what they owe you, and split arithmetic
   rules.ts, merchant.ts   Rules, and readable merchant names
   sortQueue.ts            The Sort page's cards, with undo in sortUndo.ts
   home.ts, accountPage.ts What Home and account pages show
   import/                 Statement parsing and matching
-  categorize/             Category suggestions: your history, bank categories, keywords and Jev
+  categorize/             Category suggestions: your history, bank categories, keywords, Jev, and an AI model of your choice for payments with people (llm.ts)
   capture.ts              Apple Pay shortcut keys and card matching
   payee.ts                Normalizes merchant names to recognize repeat merchants
   plaid*.ts, crypto.ts    Optional Plaid sync

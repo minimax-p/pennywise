@@ -34,6 +34,10 @@ export const SaveEntrySchema = z.object({
     category: categoryRef.nullable(),
     person: personRef.nullish(),
     lines: z.array(LineSchema).max(20).nullish(),
+    // Need, keeper or extra when it isn't what the category says, or mixed with a needs part.
+    // Left out keeps what it was.
+    spendKind: z.enum(["need", "keeper", "extra", "mixed"]).nullish(),
+    needsAmount: z.coerce.number().positive().nullish(),
 });
 
 export type SaveEntrySchemaType = z.input<typeof SaveEntrySchema>;

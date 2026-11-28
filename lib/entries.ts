@@ -5,6 +5,7 @@ import {payeeKey} from "@/lib/payee";
 import {findOrCreatePerson} from "@/lib/people";
 import {nameFields} from "@/lib/merchant";
 import {categoryByKey} from "@/lib/categoryKeys";
+import {KindChoice, KindError, kindFields} from "@/lib/kinds";
 
 // Saving money spent or received ("entries"), with an optional person and an optional
 // split into your shares by category and other people's shares. Used by the Log sheet,
@@ -37,6 +38,10 @@ export type EntryInput = {
     lines?: LineInput[] | null;
     // manual, apple_pay, shortcut...
     source?: string;
+    // Need, keeper or extra when it isn't what the category says, or mixed with a needs part;
+    // left out keeps what it was
+    spendKind?: KindChoice | null;
+    needsAmount?: number | null;
 };
 
 export class EntryError extends Error {}
@@ -116,7 +121,20 @@ export async function saveEntry(userId: string, entry: EntryInput, id?: string, 
             ? existing?.personId ?? null
             : entry.person ? (await resolvePerson(tx, userId, entry.person)).id : null;
 
+        let kind;
+        try {
+            // Only spending can be a need or a want
+            kind = category.type === "expense" || (lines && !single)
+                ? kindFields(entry.spendKind, {...category, name: category.name}, roundMoney(entry.amount), entry.needsAmount, Boolean(lines && !single))
+                : entry.spendKind === undefined ? {} : {kind: null, needsAmount: null};
+        } catch (error) {
+            if (error instanceof KindError) throw new EntryError(error.message);
+            throw error;
+        }
+        if (kind.kind === "mixed" && entry.type !== "expense") throw new EntryError("Only money spent can be part need, part extra");
+
         const fields = {
+            ...kind,
             type: entry.type,
             amount: roundMoney(entry.amount),
             date: entry.date,

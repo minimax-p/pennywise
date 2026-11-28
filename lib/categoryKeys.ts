@@ -23,7 +23,7 @@ export async function categoryByKey(key: CategoryKey, db: Db = prisma) {
         update: {},
         create: {
             key, name: definition.name, icon: definition.icon, type: definition.type, group: definition.group,
-            sortOrder: definition.sortOrder, isUniversal: true,
+            sortOrder: definition.sortOrder, isUniversal: true, kind: "kind" in definition ? definition.kind : null,
         },
     });
 }

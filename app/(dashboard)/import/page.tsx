@@ -375,10 +375,11 @@ function SuggestionSource({row}: { row: PlanRow }) {
     if (!suggestion || suggestion.name !== row.category) return null;
     const label = {
         rule: "Your rule",
-        history: "Like last time",
+        history: suggestion.tentative ? "Like last time; you'll check it on Sort" : "Like last time",
         bank: "From the bank's category",
         keyword: "From the description",
         ai: `Jev, ${Math.round((suggestion.confidence ?? 0) * 100)}% sure`,
+        llm: suggestion.tentative ? "A guess from the note; you'll check it on Sort" : "Read from the note",
         none: "Sort it later on the Sort page",
     }[suggestion.source];
     return <p className="text-xs font-semibold text-muted-foreground">{label}</p>;

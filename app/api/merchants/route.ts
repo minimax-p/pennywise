@@ -13,7 +13,9 @@ export type Merchant = {
     count: number;
     // How you paid and the category you used last time
     accountId: string | null;
-    category: { name: string, type: string, icon: string } | null;
+    category: { name: string, type: string, icon: string, kind: string | null } | null;
+    // The needs part of your last mixed purchase here, 0 to 1
+    needsShare: number | null;
 };
 
 export type GetMerchantsResponseType = Merchant[];
@@ -27,7 +29,8 @@ export async function GET() {
         orderBy: [{date: "desc"}, {createdAt: "desc"}],
         select: {
             description: true, merchant: true, type: true, source: true, accountId: true, needsReview: true, payeeKey: true,
-            category: {select: {name: true, type: true, icon: true}},
+            amount: true, kind: true, needsAmount: true,
+            category: {select: {name: true, type: true, icon: true, kind: true}},
         },
         take: 3000,
     });
@@ -40,14 +43,16 @@ export async function GET() {
         const logged = t.source !== "import" && t.source !== "plaid";
         const known = t.category.type === "income" || t.category.type === "expense";
         const usable = !t.needsReview && known && t.category.name !== "Unsorted";
+        const share = t.kind === "mixed" && t.needsAmount && t.amount > 0 ? Math.round(t.needsAmount / t.amount * 100) / 100 : null;
         const entry = merchants.get(key);
         if (!entry) {
             merchants.set(key, {
                 name, type: t.type as Merchant["type"], count: 1, logged,
-                accountId: t.accountId, category: usable ? t.category : null,
+                accountId: t.accountId, category: usable ? t.category : null, needsShare: share,
             });
             continue;
         }
+        if (entry.needsShare === null) entry.needsShare = share;
         entry.count++;
         // A name you typed reads better than a statement's
         if (logged && !entry.logged) {

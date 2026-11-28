@@ -73,7 +73,10 @@ function Page() {
                 <Card>
                     <CardHeader>
                         <CardTitle>Spending categories</CardTitle>
-                        <CardDescription>Tap one to rename it, move it to another group, hide it or merge it into another.</CardDescription>
+                        <CardDescription>
+                            Each one is a need, a keeper (a want you keep on purpose) or an extra (a want you&apos;d cut first).
+                            Tap one to change that, rename it, move it to another group, hide it or merge it into another.
+                        </CardDescription>
                     </CardHeader>
                     <CardContent>
                         <CategoriesManager type="expense"/>

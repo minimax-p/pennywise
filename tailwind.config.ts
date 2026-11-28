@@ -6,6 +6,8 @@ const config: Config = {
 		"./pages/**/*.{js,ts,jsx,tsx,mdx}",
 		"./components/**/*.{js,ts,jsx,tsx,mdx}",
 		"./app/**/*.{js,ts,jsx,tsx,mdx}",
+		// Shared class names, like the colors for needs and wants in lib/kinds.ts
+		"./lib/**/*.{js,ts,jsx,tsx}",
 	],
 	theme: {
     	extend: {

@@ -8,7 +8,7 @@ type Db = Prisma.TransactionClient;
 
 const fields = {
     id: true, type: true, categoryId: true, needsReview: true, categorizedBy: true, categoryConfidence: true,
-    accountId: true, toAccountId: true, payeeKey: true, personId: true, merchant: true,
+    accountId: true, toAccountId: true, payeeKey: true, personId: true, merchant: true, kind: true, needsAmount: true,
     lines: {select: {amount: true, categoryId: true, personId: true, position: true}},
 } satisfies Prisma.TransactionSelect;
 
