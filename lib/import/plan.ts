@@ -4,7 +4,7 @@ import {payeeKey, payeesSimilar} from "@/lib/payee";
 import {fingerprintRows, StatementBalance, StatementRow} from "@/lib/import/parse";
 import {categorizationFields, CategorySuggestion, suggestCategories} from "@/lib/categorize/suggest";
 import {getTransferCategory, intervalSummary, loadLedger} from "@/lib/accounts";
-import {CENT} from "@/lib/ledger";
+import {CENT, roundMoney} from "@/lib/ledger";
 import {bankFromCode, isSelf, mentionsSelf, parseSelfNames, parseZelle} from "@/lib/import/zelle";
 import {findOrCreatePerson} from "@/lib/people";
 import {rebalanceLines} from "@/lib/entries";
@@ -372,11 +372,14 @@ export async function commitImport(userId: string, account: Account, rows: PlanR
                     continue;
                 }
                 if (row.status === "match") {
-                    // The bank's amount and date are final (tips, holds)
+                    // The bank's amount and date are final (tips, holds); a mixed purchase keeps
+                    // the same share of needs
+                    const needsAmount = existing.kind === "mixed" && existing.needsAmount && existing.amount > 0
+                        ? roundMoney(existing.needsAmount * amount / existing.amount) : existing.needsAmount;
                     await tx.transaction.update({
                         where: {id: existing.id},
                         data: {
-                            amount, date,
+                            amount, date, needsAmount,
                             ...(note && !existing.note ? {note} : {}),
                             ...(personId && !existing.personId ? {personId} : {}),
                         },
@@ -396,6 +399,8 @@ export async function commitImport(userId: string, account: Account, rows: PlanR
                             payeeKey: null,
                             needsReview: false,
                             categorizedBy: null,
+                            kind: null,
+                            needsAmount: null,
                         },
                     });
                 }

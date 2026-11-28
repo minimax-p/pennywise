@@ -89,6 +89,7 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
     const [kind, setKind] = useState<SpendKind>("extra");
     const [mergeInto, setMergeInto] = useState("");
     const queryClient = useQueryClient();
+    const used = (category as (Category & { used?: number }) | undefined)?.used ?? 0;
     const invalidate = useInvalidateMoney();
 
     useEffect(() => {
@@ -139,6 +140,13 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
                     <DialogDescription>
                         {category ? "Rename it, move it to another group, or hide it. Transactions keep it either way." : "Shown when you pick a category."}
                     </DialogDescription>
+                    {category && (
+                        <p className="rounded-2xl bg-secondary px-3 py-2 text-xs font-semibold">
+                            {used === 0
+                                ? "No transactions use it yet."
+                                : `${used} ${used === 1 ? "transaction uses" : "transactions use"} it. What you change here applies to all of them, past ones too.`}
+                        </p>
+                    )}
                 </DialogHeader>
                 <form className="flex flex-col gap-4" onSubmit={(e) => {
                     e.preventDefault();
@@ -174,7 +182,9 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
                                 ))}
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                {KIND_INFO[kind].hint}. Every transaction in it counts this way, past ones too, unless you changed one by itself.
+                                {KIND_INFO[kind].hint}.{category && used > 0 && kind !== (categoryKind(category) ?? "extra")
+                                    ? ` Saving moves ${used} ${used === 1 ? "transaction" : "transactions"} to ${KIND_INFO[kind].plural.toLowerCase()}, except ones you set on their own.`
+                                    : ""}
                             </p>
                         </div>
                     )}
@@ -206,12 +216,21 @@ function CategoryDialog({category, type, groups, siblings, trigger}: {
                                 {merge.isPending ? <Loader2 className="animate-spin"/> : "Merge"}
                             </Button>
                         </div>
-                        <p className="text-xs text-muted-foreground">Its transactions, split parts and rules move over, and {category.name} goes away.</p>
+                        <p className="text-xs text-muted-foreground">{mergeMessage(category, used, siblings.find((c) => c.id === mergeInto))}</p>
                     </div>
                 )}
             </DialogContent>
         </Dialog>
     );
+}
+
+// "Its 12 transactions, split parts and rules move over and count as needs, and Coffee goes away."
+function mergeMessage(category: Category, used: number, into: Category | undefined) {
+    const what = used > 0 ? `Its ${used} ${used === 1 ? "transaction" : "transactions"}, split parts and rules move over` : "Its rules move over";
+    const kind = into ? categoryKind(into) : null;
+    const counted = into && into.type === "expense" ? ` and count as ${KIND_INFO[kind && kind !== "unsorted" ? kind : "extra"].plural.toLowerCase()}` : "";
+    const gone = category.key ? `${category.name} is hidden (built-in ones stay, so they don't come back)` : `${category.name} goes away`;
+    return `${what}${counted}, and ${gone}.`;
 }
 
 export default CategoriesManager;

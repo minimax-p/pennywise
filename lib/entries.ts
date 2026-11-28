@@ -104,9 +104,15 @@ export async function saveEntry(userId: string, entry: EntryInput, id?: string, 
             const account = await tx.account.findFirst({where: {id: entry.accountId, userId}});
             if (!account) throw new EntryError("Account not found");
         }
-        const existing = id ? await tx.transaction.findFirst({where: {id, userId}}) : null;
+        const existing = id ? await tx.transaction.findFirst({where: {id, userId}, include: {paidBy: {select: {name: true}}}}) : null;
         if (id && !existing) throw new EntryError("Transaction not found");
         if (existing?.type === "adjustment") throw new EntryError("Balance adjustments can only be deleted");
+        // Counted as money you owe them: on one of your accounts, or as money in, it would count twice
+        if (existing?.paidBy) {
+            if (entry.accountId) throw new EntryError(`${existing.paidBy.name} paid for this, so it didn't come out of your accounts`);
+            if (entry.type !== "expense") throw new EntryError(`${existing.paidBy.name} paid for this, so it stays money spent`);
+            if (!entry.category && !entry.lines?.length) throw new EntryError(`${existing.paidBy.name} paid for this: pick what it was for`);
+        }
 
         const lines = await resolveLines(tx, userId, entry);
         // A split with only your own share is just a category

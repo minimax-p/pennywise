@@ -379,6 +379,7 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
                     <div className="grid grid-cols-3 gap-1.5 rounded-2xl bg-secondary p-1.5" role="radiogroup" aria-label="Kind">
                         {KINDS.map((k) => (
                             <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind}
+                                    disabled={Boolean(transaction?.paidBy) && k.kind !== "expense"}
                                     onClick={() => changeKind(k.kind)}
                                     className={cn("rounded-xl py-2 text-sm font-extrabold transition-colors",
                                         kind === k.kind ? k.active : "text-muted-foreground hover:text-foreground")}>
@@ -438,11 +439,13 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
                         )}
                     </div>
 
-                    <div className="flex flex-col gap-2">
-                        <Label>{accountLabel}</Label>
-                        <AccountChips label={accountLabel} value={accountId} onChange={setAccountId} allowNone={kind !== "transfer"}
-                                      excludeTypes={kind === "expense" ? ["cd"] : undefined}/>
-                    </div>
+                    {!transaction?.paidBy && (
+                        <div className="flex flex-col gap-2">
+                            <Label>{accountLabel}</Label>
+                            <AccountChips label={accountLabel} value={accountId} onChange={setAccountId} allowNone={kind !== "transfer"}
+                                          excludeTypes={kind === "expense" ? ["cd"] : undefined}/>
+                        </div>
+                    )}
                     {kind === "transfer" && (
                         <div className="flex flex-col gap-2">
                             <Label>To</Label>
@@ -486,10 +489,12 @@ function TransactionSheet({open, onOpenChange, kind: initialKind = "expense", tr
                                         onClick={startSplit}>
                                     <span role="img" aria-hidden>✂️</span>Split
                                 </button>
-                                <button type="button" role="radio" aria-checked={mode === "later"} className={chip(mode === "later")}
-                                        onClick={() => setMode("later")}>
-                                    <span role="img" aria-hidden>⏳</span>Later
-                                </button>
+                                {!transaction?.paidBy && (
+                                    <button type="button" role="radio" aria-checked={mode === "later"} className={chip(mode === "later")}
+                                            onClick={() => setMode("later")}>
+                                        <span role="img" aria-hidden>⏳</span>Later
+                                    </button>
+                                )}
                             </div>
                             {mode === "category" && category && !topCategories.some((t) => t.name === category.name && t.type === category.type) && (
                                 <p className="text-xs font-semibold text-muted-foreground">Category: {category.name}</p>

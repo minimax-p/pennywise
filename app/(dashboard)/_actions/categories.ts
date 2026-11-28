@@ -58,7 +58,8 @@ export async function UpdateCategory(form: UpdateCategorySchemaType): Promise<Ac
     return {ok: true, data: null};
 }
 
-// Everything in one category moves to another, and the first one goes away
+// Everything in one category moves to another, and the first one goes away. A built-in
+// category is hidden instead of deleted, or the next deploy's seed would bring it back empty.
 export async function MergeCategory(form: { fromId: string, intoId: string }): Promise<ActionResult<{ moved: number }>> {
     const parsed = MergeCategorySchema.safeParse(form);
     if (!parsed.success || form.fromId === form.intoId) return {ok: false, error: "Pick another category"};
@@ -72,7 +73,8 @@ export async function MergeCategory(form: { fromId: string, intoId: string }): P
         const transactions = await tx.transaction.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
         await tx.transactionLine.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
         await tx.rule.updateMany({where: {categoryId: from.id}, data: {categoryId: into.id}});
-        await tx.category.delete({where: {id: from.id}});
+        if (from.key) await tx.category.update({where: {id: from.id}, data: {hidden: true}});
+        else await tx.category.delete({where: {id: from.id}});
         return transactions.count;
     });
     return {ok: true, data: {moved}};

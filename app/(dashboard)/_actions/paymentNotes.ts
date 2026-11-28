@@ -60,7 +60,8 @@ export async function AddNotesFromScreenshot(form: z.input<typeof ScreenshotSche
     const to = Math.max(...days, ...(undated ? [Date.now()] : [])) + MARGIN_DAYS * DAY;
     const candidates = await prisma.transaction.findMany({
         where: {
-            userId: user.id, personId: {not: null}, type: {in: ["income", "expense"]},
+            // Zelle and Venmo payments on your statements, not what someone paid for you
+            userId: user.id, personId: {not: null}, paidById: null, accountId: {not: null}, type: {in: ["income", "expense"]},
             date: {gte: new Date(from), lte: new Date(to)},
         },
         select: {id: true, date: true, amount: true, type: true, note: true, person: {select: {name: true, aliases: true}}},

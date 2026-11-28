@@ -212,7 +212,8 @@ export async function MarkPaidBack(form: { ids: string[] }): Promise<ActionResul
     if (!parsed.success) return {ok: false, error: "Invalid request"};
     const user = await requireUser();
     const transactions = await prisma.transaction.findMany({
-        where: {id: {in: parsed.data}, userId: user.id, type: {in: ["income", "expense"]}, personId: {not: null}},
+        // What someone paid for you is the debt, not a payment that settles it
+        where: {id: {in: parsed.data}, userId: user.id, type: {in: ["income", "expense"]}, personId: {not: null}, paidById: null},
         orderBy: {date: "asc"},
     });
     if (transactions.length === 0) return {ok: false, error: "Only money with a person can be paid back"};
@@ -268,18 +269,33 @@ export async function SortRows(form: z.input<typeof SortRowsSchema>): Promise<Ac
     const transactions = await prisma.transaction.findMany({
         where: {id: {in: rows.map((r) => r.id)}, userId: user.id, type: {in: ["income", "expense"]}},
         include: {person: true},
+        orderBy: {date: "asc"},
     });
     if (transactions.length === 0) return {ok: false, error: "Transaction not found"};
     const friends = await categoryByKey("friends");
+    const balances = rows.some((r) => r.paidBack) ? await personBalances(user.id) : new Map<string, number>();
     const plan: { t: typeof transactions[number], category: Category | null, paidBack: boolean }[] = [];
     for (const row of rows) {
         const t = transactions.find((x) => x.id === row.id);
         if (!t) continue;
         if (row.paidBack) {
             if (!t.personId) return {ok: false, error: "Only money with a person can be paid back"};
+            if (t.paidById) return {ok: false, error: `${t.person?.name ?? "They"} paid for this, so it isn't a payment to settle up with`};
+            // Never more than is owed, in either direction
+            const balance = balances.get(t.personId) ?? 0;
+            const owed = t.type === "income" ? balance : -balance;
+            if (t.amount > owed + CENT) {
+                const name = t.person?.name ?? "them";
+                return {ok: false, error: t.type === "income"
+                    ? `That's more than ${name} owes you. Use Split or edit to settle part of it.`
+                    : `That's more than you owe ${name}. Use Split or edit to settle part of it.`};
+            }
+            balances.set(t.personId, roundMoney(balance + (t.type === "income" ? -t.amount : t.amount)));
             plan.push({t, category: null, paidBack: true});
             continue;
         }
+        // Friends is where the ones you don't remember go, unless you hid it
+        if (!row.category && friends.hidden) return {ok: false, error: "Pick a category for each payment"};
         const category = row.category ? await findCategory(prisma, user.id, row.category, row.categoryType ?? t.type) : friends;
         if (!category) return {ok: false, error: `There is no category called ${row.category}`};
         if (!categoryFits(t.type, category.type)) return {ok: false, error: "Pick a spending category"};
@@ -367,7 +383,7 @@ export async function MakeTransfer(form: { ids: string[], accountId: string }): 
             await tx.transaction.update({
                 where: {id: t.id},
                 data: {
-                    type: "transfer", categoryId: transfer.id, payeeKey: null, personId: null,
+                    type: "transfer", categoryId: transfer.id, payeeKey: null, personId: null, kind: null, needsAmount: null, paidById: null,
                     accountId: t.type === "expense" ? t.accountId : other.id,
                     toAccountId: t.type === "expense" ? other.id : t.accountId,
                     needsReview: false, categorizedBy: null, categoryConfidence: null,

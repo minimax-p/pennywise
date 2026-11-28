@@ -241,7 +241,7 @@ On **Manage** they're listed that way; open one to change it. Its transactions f
 
 When it's hard to tell: if not buying it would hurt your health, safety, income, home or getting through a normal day, it's a need, at its plainest. The upgrade on top is a want. Buying to prevent something counts as a need when what it prevents would be a need-level problem (insurance, an oil change, a backup), and as a want otherwise. Unsure? Call it a want, and keep it on purpose.
 
- On **Manage**, tap one to rename it, change its emoji, move it to another group or hide it; or merge it into another, which moves its transactions. Hidden categories aren't offered any more, but transactions keep them. Transfer, Split, Adjustment and Unsorted can't be changed, because Pennywise relies on them.
+ On **Manage**, tap one to rename it, change its emoji, move it to another group or hide it; or merge it into another, which moves its transactions (a built-in one is hidden rather than deleted, so updates don't bring it back). Each one shows how many transactions use it, since a change applies to all of them, past ones too. Hidden categories aren't offered any more, but transactions keep them. Transfer, Split, Adjustment and Unsorted can't be changed, because Pennywise relies on them.
 
 Updating from an earlier version moves your transactions from the old, longer list to the new one (for example Restaurants, Fast Food and Takeout all become Eating out). Categories you made yourself stay as they are.
 

@@ -441,7 +441,7 @@ const SwipeCard = React.forwardRef<HTMLDivElement, CardProps>(function SwipeCard
                 {person && friends && (
                     <Button type="button" variant="outline" size="lg" disabled={busy} onClick={onFriends}>
                         <span role="img" aria-hidden>{friends.icon}</span>
-                        {income ? `${firstName} paid me for something` : `Paid ${firstName} back for something`}
+                        Not sure what for: {friends.name}
                     </Button>
                 )}
 
